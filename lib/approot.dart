@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-//Note: all commented code lines with "Todo: Add mock data" are intentional and should remain commented until mock data is added. jam add code freature pg, puk ah feature ng dak jol folder ui hv
+import 'dart:ui';
+
+// Components
 import 'components/welcomescreen.dart';
 import 'components/bottomnav.dart';
 import 'components/dashboard.dart';
@@ -14,25 +16,69 @@ void main() {
   runApp(const StudyTrackApp());
 }
 
-class StudyTrackApp extends StatelessWidget {
+class StudyTrackApp extends StatefulWidget {
   const StudyTrackApp({super.key});
+
+  @override
+  State<StudyTrackApp> createState() => _StudyTrackAppState();
+}
+
+class _StudyTrackAppState extends State<StudyTrackApp> {
+  bool _isDarkMode = false;
+
+  void _toggleTheme(bool val) async {
+    setState(() {
+      _isDarkMode = val;
+    });
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('is_dark_mode', val);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _loadTheme();
+  }
+
+  void _loadTheme() async {
+    final prefs = await SharedPreferences.getInstance();
+    setState(() {
+      _isDarkMode = prefs.getBool('is_dark_mode') ?? false;
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'StudyTrack',
-      theme: ThemeData(
-        primarySwatch: Colors.blue,
-        scaffoldBackgroundColor: const Color(0xFFF9FAFB), // gray-50
-      ),
-      home: const AppRoot(),
       debugShowCheckedModeBanner: false,
+      theme: ThemeData(
+        brightness: Brightness.light,
+        primarySwatch: Colors.indigo,
+        scaffoldBackgroundColor: const Color(0xFFF1F5F9),
+        useMaterial3: true,
+      ),
+      darkTheme: ThemeData(
+        brightness: Brightness.dark,
+        primarySwatch: Colors.indigo,
+        scaffoldBackgroundColor: const Color(0xFF0F172A),
+        useMaterial3: true,
+      ),
+      themeMode: _isDarkMode ? ThemeMode.dark : ThemeMode.light,
+      home: AppRoot(isDarkMode: _isDarkMode, onThemeChanged: _toggleTheme),
     );
   }
 }
 
 class AppRoot extends StatefulWidget {
-  const AppRoot({super.key});
+  final bool isDarkMode;
+  final Function(bool) onThemeChanged;
+
+  const AppRoot({
+    super.key, 
+    required this.isDarkMode, 
+    required this.onThemeChanged
+  });
 
   @override
   State<AppRoot> createState() => _AppRootState();
@@ -43,29 +89,19 @@ class _AppRootState extends State<AppRoot> {
   String _nickname = '';
   String _activeTab = 'home';
 
-  // Mock data for progress tracking
+  // --- DATA SOURCE ---
+  // These variables are the "Source of Truth" for your app.
+  // When you add Firebase later, these will be updated dynamically.
   final int _studyHours = 15;
   final int _attendanceRate = 87;
   final int _pendingTasks = 3;
   final int _completedTasks = 2;
   final int _totalTasks = 5;
 
-    final List<Map<String, dynamic>> _subjects = [
-    {
-      'name': 'Mathematics',
-      'attended': 18,
-      'total': 20,
-    },
-    {
-      'name': 'Networking',
-      'attended': 15,
-      'total': 18,
-    },
-    {
-      'name': 'Flutter',
-      'attended': 10,
-      'total': 12,
-    },
+  final List<Map<String, dynamic>> _subjects = [
+    {'name': 'Mathematics', 'attended': 18, 'total': 20},
+    {'name': 'Networking', 'attended': 15, 'total': 18},
+    {'name': 'Flutter', 'attended': 10, 'total': 12},
   ];
 
   @override
@@ -74,13 +110,11 @@ class _AppRootState extends State<AppRoot> {
     _loadSavedData();
   }
 
-  // Load saved data from SharedPreferences (equivalent to localStorage)
   Future<void> _loadSavedData() async {
     final prefs = await SharedPreferences.getInstance();
     final savedNickname = prefs.getString('studytrack_nickname');
     if (savedNickname != null && savedNickname.isNotEmpty) {
       setState(() {
-        // Todo: Add mock data
         _nickname = savedNickname;
         _isOnboarded = true;
       });
@@ -114,39 +148,40 @@ class _AppRootState extends State<AppRoot> {
     });
   }
 
+  // --- TAB NAVIGATION ---
   Widget _buildActiveTab() {
     switch (_activeTab) {
       case 'home':
         return Dashboard(
-          //Todo: Add mock data
           nickname: _nickname,
           studyHours: _studyHours,
           attendanceRate: _attendanceRate.toDouble(),
           pendingTasks: _pendingTasks,
         );
       case 'planner':
-        return const StudyPlanner();
-
-
+        return StudyPlanner(isDarkMode: widget.isDarkMode);
       case 'attendance':
-      return AttendanceTracker(
-        subjectNames: _subjects.map((s) => s['name'] as String).toList(),
-      );
-
-
-
+        return AttendanceTracker(
+          subjectNames: _subjects.map((s) => s['name'] as String).toList(),
+          isDarkMode: widget.isDarkMode,
+        );
       case 'assignments':
-        return const AssignmentManager();
+        return AssignmentManager(isDarkMode: widget.isDarkMode);
       case 'progress':
+        // Mixing the code here! 
+        // We pass the global variables into the ProgressOverview constructor
         return ProgressOverview(
-          studyHours: _studyHours,
+          studyHours: _studyHours, 
           attendanceRate: _attendanceRate.toDouble(),
           completedTasks: _completedTasks,
           totalTasks: _totalTasks,
+          isDarkMode: widget.isDarkMode,
         );
       case 'profile':
         return Profile(
           nickname: _nickname,
+          isDarkMode: widget.isDarkMode,
+          onThemeChanged: widget.onThemeChanged,
           onNicknameChange: _handleNicknameChange,
           onLogout: _handleLogout,
         );

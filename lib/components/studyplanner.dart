@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'dart:async';
+import 'dart:ui';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:intl/intl.dart';
 
@@ -24,7 +25,9 @@ class StudySession {
 }
 
 class StudyPlanner extends StatefulWidget {
-  const StudyPlanner({super.key});
+  final bool isDarkMode; // Added for theme support
+
+  const StudyPlanner({super.key, required this.isDarkMode});
 
   @override
   State<StudyPlanner> createState() => _StudyPlannerState();
@@ -34,7 +37,6 @@ class _StudyPlannerState extends State<StudyPlanner> with TickerProviderStateMix
   late TabController _tabController;
   DateTime _selectedDate = DateTime.now();
   
-  // Timer Logic Variables
   Timer? _timer;
   int _secondsRemaining = 0;
   int _totalSeconds = 0;
@@ -43,15 +45,15 @@ class _StudyPlannerState extends State<StudyPlanner> with TickerProviderStateMix
   final AudioPlayer _audioPlayer = AudioPlayer();
 
   final List<StudySession> _sessions = [
-    StudySession(id: '1', subject: 'Mathematics', time: '09:00 AM', duration: '2h', color: Colors.blue),
-    StudySession(id: '2', subject: 'Physics', time: '01:00 PM', duration: '1.5h', color: Colors.orange),
-    StudySession(id: '3', subject: 'Computer Science', time: '04:00 PM', duration: '2h', color: Colors.purple),
+    StudySession(id: '1', subject: 'Mathematics', time: '09:00 AM', duration: '2h', color: const Color(0xFF6366F1)),
+    StudySession(id: '2', subject: 'Physics', time: '01:00 PM', duration: '1.5h', color: const Color(0xFFF59E0B)),
+    StudySession(id: '3', subject: 'Computer Science', time: '04:00 PM', duration: '2h', color: const Color(0xFF8B5CF6)),
   ];
 
   final subjectCtrl = TextEditingController();
   final timeCtrl = TextEditingController();
   final durationCtrl = TextEditingController();
-  Color selectedColor = Colors.blue;
+  Color selectedColor = const Color(0xFF6366F1);
 
   @override
   void initState() {
@@ -70,7 +72,7 @@ class _StudyPlannerState extends State<StudyPlanner> with TickerProviderStateMix
     super.dispose();
   }
 
-  // --- GOOGLE TIMER LOGIC ---
+  // --- LOGIC (KEEPING YOUR EXISTING TIMER LOGIC) ---
   void _startTimer(String subject, int minutes) {
     _timer?.cancel();
     setState(() {
@@ -114,14 +116,14 @@ class _StudyPlannerState extends State<StudyPlanner> with TickerProviderStateMix
   }
 
   void _playAlarm() async {
-    // Make sure assets/sounds/alarm.mp3 exists in pubspec.yaml
     await _audioPlayer.play(AssetSource('funny_alarm.mp3'));
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text("Time's up for $_activeSubject!"), 
           backgroundColor: Colors.redAccent,
-          action: SnackBarAction(label: "Stop Sound", textColor: Colors.white, onPressed: () => _audioPlayer.stop()),
+          behavior: SnackBarBehavior.floating,
+          action: SnackBarAction(label: "Stop", textColor: Colors.white, onPressed: () => _audioPlayer.stop()),
         ),
       );
     }
@@ -133,17 +135,31 @@ class _StudyPlannerState extends State<StudyPlanner> with TickerProviderStateMix
     return (completed / _sessions.length);
   }
 
-  // --- UI COMPONENTS ---
+  // --- UI COMPONENTS (THEME UPDATED) ---
 
   Widget _buildHeaderStats() {
-    return Container(
+    final isDark = widget.isDarkMode;
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 500),
       width: double.infinity,
-      margin: const EdgeInsets.all(16),
+      margin: const EdgeInsets.all(20),
       padding: const EdgeInsets.all(24),
       decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(25),
-        boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 15, offset: const Offset(0, 8))],
+        gradient: LinearGradient(
+          colors: _activeSubject.isEmpty 
+            ? (isDark ? [const Color(0xFF334155), const Color(0xFF1E293B)] : [const Color(0xFF1E293B), const Color(0xFF0F172A)])
+            : [const Color(0xFF6366F1), const Color(0xFF4338CA)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(35),
+        boxShadow: [
+          BoxShadow(
+            color: (_activeSubject.isEmpty ? Colors.black : const Color(0xFF6366F1)).withOpacity(0.3),
+            blurRadius: 20,
+            offset: const Offset(0, 10),
+          )
+        ],
       ),
       child: _activeSubject.isEmpty ? _buildProgressView() : _buildGoogleTimerUI(),
     );
@@ -153,19 +169,35 @@ class _StudyPlannerState extends State<StudyPlanner> with TickerProviderStateMix
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text("DAILY GOALS", style: TextStyle(color: Colors.grey, letterSpacing: 1.2, fontWeight: FontWeight.bold, fontSize: 12)),
-        const SizedBox(height: 8),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            const Text("DAILY PROGRESS", 
+              style: TextStyle(color: Colors.white60, letterSpacing: 1.5, fontWeight: FontWeight.w800, fontSize: 11)),
+            Icon(Icons.auto_awesome, color: Colors.amber.withOpacity(0.8), size: 18),
+          ],
+        ),
+        const SizedBox(height: 10),
         Text("${(_overallProgress * 100).toStringAsFixed(0)}%", 
-              style: const TextStyle(color: Colors.indigo, fontSize: 42, fontWeight: FontWeight.bold)),
-        const SizedBox(height: 12),
-        ClipRRect(
-          borderRadius: BorderRadius.circular(10),
-          child: LinearProgressIndicator(
-            value: _overallProgress,
-            backgroundColor: Colors.indigo.withOpacity(0.1),
-            color: Colors.indigo,
-            minHeight: 10,
-          ),
+              style: const TextStyle(color: Colors.white, fontSize: 48, fontWeight: FontWeight.w900, letterSpacing: -1)),
+        const SizedBox(height: 15),
+        Stack(
+          children: [
+            Container(
+              height: 12,
+              decoration: BoxDecoration(color: Colors.white.withOpacity(0.1), borderRadius: BorderRadius.circular(10)),
+            ),
+            AnimatedContainer(
+              duration: const Duration(seconds: 1),
+              height: 12,
+              width: (MediaQuery.of(context).size.width - 88) * _overallProgress,
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(colors: [Color(0xFF10B981), Color(0xFF34D399)]),
+                borderRadius: BorderRadius.circular(10),
+                boxShadow: [BoxShadow(color: const Color(0xFF10B981).withOpacity(0.4), blurRadius: 8)],
+              ),
+            ),
+          ],
         ),
       ],
     );
@@ -178,43 +210,47 @@ class _StudyPlannerState extends State<StudyPlanner> with TickerProviderStateMix
 
     return Column(
       children: [
-        Text(_activeSubject.toUpperCase(), style: TextStyle(color: Colors.grey[600], fontWeight: FontWeight.bold, letterSpacing: 1.5, fontSize: 12)),
-        const SizedBox(height: 15),
+        Text(_activeSubject.toUpperCase(), 
+          style: const TextStyle(color: Colors.white70, fontWeight: FontWeight.w900, letterSpacing: 2, fontSize: 12)),
+        const SizedBox(height: 20),
         Stack(
           alignment: Alignment.center,
           children: [
             SizedBox(
-              width: 140,
-              height: 140,
+              width: 160,
+              height: 160,
               child: CircularProgressIndicator(
                 value: progress,
-                strokeWidth: 4,
-                backgroundColor: Colors.grey[200],
-                valueColor: const AlwaysStoppedAnimation<Color>(Colors.blue),
+                strokeWidth: 8,
+                strokeCap: StrokeCap.round,
+                backgroundColor: Colors.white.withOpacity(0.1),
+                valueColor: const AlwaysStoppedAnimation<Color>(Colors.white),
               ),
             ),
-            Text("$min:$sec", style: const TextStyle(fontSize: 38, fontWeight: FontWeight.w300, color: Colors.black87)),
+            Text("$min:$sec", 
+              style: const TextStyle(fontSize: 42, fontWeight: FontWeight.w200, color: Colors.white, fontFamily: 'Courier')),
           ],
         ),
-        const SizedBox(height: 20),
+        const SizedBox(height: 25),
         Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            TextButton(
+            IconButton(
               onPressed: _stopAndReset,
-              child: const Text("RESET", style: TextStyle(color: Colors.grey, fontWeight: FontWeight.bold)),
+              icon: const Icon(Icons.refresh_rounded, color: Colors.white70),
             ),
             const SizedBox(width: 20),
-            ElevatedButton(
-              onPressed: _pauseResumeTimer,
-              style: ElevatedButton.styleFrom(
-                backgroundColor: _isTimerRunning ? Colors.white : Colors.blue,
-                foregroundColor: _isTimerRunning ? Colors.blue : Colors.white,
-                shape: const StadiumBorder(),
-                side: const BorderSide(color: Colors.blue),
-                elevation: 0,
+            GestureDetector(
+              onTap: _pauseResumeTimer,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 12),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text(_isTimerRunning ? "PAUSE" : "RESUME", 
+                  style: const TextStyle(color: Color(0xFF6366F1), fontWeight: FontWeight.w900)),
               ),
-              child: Text(_isTimerRunning ? "PAUSE" : "START"),
             ),
           ],
         )
@@ -222,22 +258,143 @@ class _StudyPlannerState extends State<StudyPlanner> with TickerProviderStateMix
     );
   }
 
-  // --- CRUD & DIALOGS ---
+  Widget _buildDateSelector() {
+    final isDark = widget.isDarkMode;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(DateFormat('MMMM d, yyyy').format(_selectedDate), 
+              style: TextStyle(
+                fontWeight: FontWeight.w900, 
+                fontSize: 22, 
+                color: isDark ? Colors.white : const Color(0xFF1E293B)
+              )),
+          ),
+          _dateNavButton(Icons.chevron_left, () => setState(() => _selectedDate = _selectedDate.subtract(const Duration(days: 1)))),
+          const SizedBox(width: 8),
+          _dateNavButton(Icons.chevron_right, () => setState(() => _selectedDate = _selectedDate.add(const Duration(days: 1)))),
+        ],
+      ),
+    );
+  }
+
+  Widget _dateNavButton(IconData icon, VoidCallback onTap) {
+    final isDark = widget.isDarkMode;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        padding: const EdgeInsets.all(8),
+        decoration: BoxDecoration(
+          color: isDark ? Colors.white.withOpacity(0.05) : Colors.white,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: isDark ? Colors.white10 : Colors.grey.shade200),
+        ),
+        child: Icon(icon, size: 20, color: isDark ? Colors.white : const Color(0xFF1E293B)),
+      ),
+    );
+  }
+
+  Widget _buildDailyList() {
+    final isDark = widget.isDarkMode;
+    if (_sessions.isEmpty) {
+      return Center(child: Text("No sessions planned", style: TextStyle(color: Colors.grey.shade400)));
+    }
+    return ListView.builder(
+      padding: const EdgeInsets.fromLTRB(20, 10, 20, 100),
+      itemCount: _sessions.length,
+      itemBuilder: (context, index) {
+        final session = _sessions[index];
+        bool isDone = session.status == SessionStatus.completed;
+
+        return AnimatedOpacity(
+          duration: const Duration(milliseconds: 300),
+          opacity: isDone ? 0.6 : 1.0,
+          child: Container(
+            margin: const EdgeInsets.only(bottom: 16),
+            decoration: BoxDecoration(
+              color: isDark ? Colors.white.withOpacity(0.05) : Colors.white,
+              borderRadius: BorderRadius.circular(24),
+              border: isDark ? Border.all(color: Colors.white10) : null,
+              boxShadow: [BoxShadow(color: Colors.black.withOpacity(isDark ? 0.1 : 0.03), blurRadius: 10, offset: const Offset(0, 4))],
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(24),
+              child: IntrinsicHeight(
+                child: Row(
+                  children: [
+                    Container(width: 6, color: isDone ? Colors.grey : session.color),
+                    Expanded(
+                      child: ListTile(
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+                        leading: GestureDetector(
+                          onTap: () => setState(() => session.status = isDone ? SessionStatus.pending : SessionStatus.completed),
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 300),
+                            padding: const EdgeInsets.all(2),
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              border: Border.all(color: isDone ? Colors.green : (isDark ? Colors.white30 : Colors.grey.shade300), width: 2),
+                            ),
+                            child: CircleAvatar(
+                              radius: 12,
+                              backgroundColor: isDone ? Colors.green : Colors.transparent,
+                              child: isDone ? const Icon(Icons.check, size: 16, color: Colors.white) : null,
+                            ),
+                          ),
+                        ),
+                        title: Text(session.subject, 
+                          style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16, 
+                          color: isDark ? Colors.white : const Color(0xFF1E293B),
+                          decoration: isDone ? TextDecoration.lineThrough : null)),
+                        subtitle: Padding(
+                          padding: const EdgeInsets.only(top: 4),
+                          child: Text("${session.time} • ${session.duration}", 
+                            style: TextStyle(color: isDark ? Colors.white54 : Colors.grey.shade500, fontWeight: FontWeight.w600, fontSize: 13)),
+                        ),
+                        trailing: IconButton(
+                          icon: const Icon(Icons.more_vert_rounded, color: Colors.grey), 
+                          onPressed: () => _showActionSheet(session)
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
 
   void _showTimerSetDialog(String subject) {
+    final isDark = widget.isDarkMode;
     final timerInputCtrl = TextEditingController(text: "25");
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text("Set Timer: $subject"),
+        backgroundColor: isDark ? const Color(0xFF1E293B) : Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(25)),
+        title: Text("Focus Duration: $subject", style: TextStyle(color: isDark ? Colors.white : Colors.black)),
         content: TextField(
           controller: timerInputCtrl,
+          autofocus: true,
+          style: TextStyle(color: isDark ? Colors.white : Colors.black),
           keyboardType: TextInputType.number,
-          decoration: const InputDecoration(suffixText: "minutes", hintText: "Enter minutes"),
+          decoration: InputDecoration(
+            suffixText: "min", 
+            filled: true,
+            fillColor: isDark ? Colors.white.withOpacity(0.05) : Colors.grey.shade100,
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(15), borderSide: BorderSide.none)
+          ),
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context), child: const Text("Cancel")),
           ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF6366F1), shape: const StadiumBorder()),
             onPressed: () {
               int? mins = int.tryParse(timerInputCtrl.text);
               if (mins != null && mins > 0) {
@@ -245,7 +402,7 @@ class _StudyPlannerState extends State<StudyPlanner> with TickerProviderStateMix
                 Navigator.pop(context);
               }
             },
-            child: const Text("Start"),
+            child: const Text("Start Focus", style: TextStyle(color: Colors.white)),
           )
         ],
       ),
@@ -283,105 +440,85 @@ class _StudyPlannerState extends State<StudyPlanner> with TickerProviderStateMix
     durationCtrl.clear();
   }
 
-  // --- LIST & CALENDAR VIEWS ---
-
-  Widget _buildDateSelector() {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          IconButton(onPressed: () => setState(() => _selectedDate = _selectedDate.subtract(const Duration(days: 1))), icon: const Icon(Icons.arrow_back_ios, size: 16)),
-          Text(DateFormat('EEEE, MMM d').format(_selectedDate), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
-          IconButton(onPressed: () => setState(() => _selectedDate = _selectedDate.add(const Duration(days: 1))), icon: const Icon(Icons.arrow_forward_ios, size: 16)),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildDailyList() {
-    return ListView.builder(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      itemCount: _sessions.length,
-      itemBuilder: (context, index) {
-        final session = _sessions[index];
-        bool isDone = session.status == SessionStatus.completed;
-
-        return Card(
-          elevation: 0,
-          margin: const EdgeInsets.only(bottom: 12),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20), side: BorderSide(color: Colors.grey[200]!)),
-          child: ListTile(
-            leading: GestureDetector(
-              onTap: () => setState(() => session.status = isDone ? SessionStatus.pending : SessionStatus.completed),
-              child: CircleAvatar(
-                backgroundColor: isDone ? Colors.green : Colors.grey[100],
-                child: isDone ? const Icon(Icons.check, color: Colors.white) : null,
-              ),
-            ),
-            title: Text(session.subject, style: TextStyle(fontWeight: FontWeight.bold, decoration: isDone ? TextDecoration.lineThrough : null)),
-            subtitle: Text("${session.time} • ${session.duration}"),
-            trailing: IconButton(icon: const Icon(Icons.more_horiz), onPressed: () => _showActionSheet(session)),
-          ),
-        );
-      },
-    );
-  }
-
   Widget _buildCalendarGridView() {
+    final isDark = widget.isDarkMode;
     return GridView.builder(
-      padding: const EdgeInsets.all(16),
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 7, mainAxisSpacing: 10, crossAxisSpacing: 10),
+      padding: const EdgeInsets.all(20),
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 7, mainAxisSpacing: 12, crossAxisSpacing: 12),
       itemCount: 31,
       itemBuilder: (context, index) {
         int day = index + 1;
         bool isToday = day == DateTime.now().day;
-        return Container(
+        return AnimatedContainer(
+          duration: const Duration(milliseconds: 300),
           decoration: BoxDecoration(
-            color: isToday ? Colors.indigo[100] : Colors.white,
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: isToday ? Colors.indigo : Colors.grey[200]!),
+            color: isToday ? const Color(0xFF6366F1) : (isDark ? Colors.white.withOpacity(0.05) : Colors.white),
+            borderRadius: BorderRadius.circular(12),
+            boxShadow: isToday ? [BoxShadow(color: const Color(0xFF6366F1).withOpacity(0.3), blurRadius: 8)] : null,
+            border: Border.all(color: isToday ? Colors.transparent : (isDark ? Colors.white10 : Colors.grey.shade200)),
           ),
-          child: Center(child: Text("$day", style: TextStyle(fontWeight: isToday ? FontWeight.bold : FontWeight.normal))),
+          child: Center(
+            child: Text("$day", 
+              style: TextStyle(
+                fontWeight: isToday ? FontWeight.w900 : FontWeight.normal,
+                color: isToday ? Colors.white : (isDark ? Colors.white70 : const Color(0xFF1E293B)))),
+          ),
         );
       },
     );
   }
 
   Widget _buildCongratsView() {
+    final isDark = widget.isDarkMode;
     return Center(
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(Icons.emoji_events, size: 100, color: Colors.orange[400]),
-          const SizedBox(height: 16),
-          const Text("Congratulations!", style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: Colors.indigo)),
-          const Text("All tasks completed for today.", style: TextStyle(color: Colors.grey)),
+          Container(
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(color: Colors.amber.withOpacity(0.1), shape: BoxShape.circle),
+            child: const Icon(Icons.emoji_events_rounded, size: 80, color: Colors.amber),
+          ),
+          const SizedBox(height: 24),
+          Text("Mission Accomplished!", 
+            style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: isDark ? Colors.white : const Color(0xFF1E293B))),
+          const SizedBox(height: 8),
+          Text("You've cleared your schedule for today.", style: TextStyle(color: isDark ? Colors.white54 : Colors.grey.shade600)),
         ],
       ),
     );
   }
 
   void _showActionSheet(StudySession session) {
+    final isDark = widget.isDarkMode;
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
-      builder: (context) => Container(
-        padding: const EdgeInsets.all(24),
-        decoration: const BoxDecoration(color: Colors.white, borderRadius: BorderRadius.vertical(top: Radius.circular(30))),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Row(
-              children: [
-                Expanded(child: _buildActionButton(label: "Timer", icon: Icons.timer, color: Colors.teal, onTap: () { Navigator.pop(context); _showTimerSetDialog(session.subject); })),
-                const SizedBox(width: 8),
-                Expanded(child: _buildActionButton(label: "Edit", icon: Icons.edit, color: Colors.blue, onTap: () { Navigator.pop(context); _showSessionDialog(session: session); })),
-                const SizedBox(width: 8),
-                Expanded(child: _buildActionButton(label: "Delete", icon: Icons.delete, color: Colors.red, onTap: () { _deleteSession(session.id); Navigator.pop(context); })),
-              ],
-            ),
-          ],
+      builder: (context) => BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 5, sigmaY: 5),
+        child: Container(
+          padding: const EdgeInsets.all(32),
+          decoration: BoxDecoration(
+            color: isDark ? const Color(0xFF1E293B) : Colors.white, 
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(40))
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(width: 40, height: 4, decoration: BoxDecoration(color: isDark ? Colors.white10 : Colors.grey.shade200, borderRadius: BorderRadius.circular(10))),
+              const SizedBox(height: 24),
+              Row(
+                children: [
+                  Expanded(child: _buildActionButton(label: "Focus", icon: Icons.timer_rounded, color: const Color(0xFF6366F1), onTap: () { Navigator.pop(context); _showTimerSetDialog(session.subject); })),
+                  const SizedBox(width: 12),
+                  Expanded(child: _buildActionButton(label: "Edit", icon: Icons.edit_rounded, color: Colors.blueGrey, onTap: () { Navigator.pop(context); _showSessionDialog(session: session); })),
+                  const SizedBox(width: 12),
+                  Expanded(child: _buildActionButton(label: "Delete", icon: Icons.delete_outline_rounded, color: Colors.redAccent, onTap: () { _deleteSession(session.id); Navigator.pop(context); })),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -391,14 +528,21 @@ class _StudyPlannerState extends State<StudyPlanner> with TickerProviderStateMix
     return GestureDetector(
       onTap: onTap,
       child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 16),
-        decoration: BoxDecoration(color: color.withOpacity(0.1), borderRadius: BorderRadius.circular(15)),
-        child: Column(children: [Icon(icon, color: color), const SizedBox(height: 4), Text(label, style: TextStyle(color: color, fontWeight: FontWeight.bold))]),
+        padding: const EdgeInsets.symmetric(vertical: 20),
+        decoration: BoxDecoration(color: color.withOpacity(0.08), borderRadius: BorderRadius.circular(24)),
+        child: Column(
+          children: [
+            Icon(icon, color: color, size: 28), 
+            const SizedBox(height: 8), 
+            Text(label, style: TextStyle(color: color, fontWeight: FontWeight.w800, fontSize: 12))
+          ]
+        ),
       ),
     );
   }
 
   void _showSessionDialog({StudySession? session}) {
+    final isDark = widget.isDarkMode;
     if (session != null) {
       subjectCtrl.text = session.subject;
       timeCtrl.text = session.time;
@@ -407,32 +551,57 @@ class _StudyPlannerState extends State<StudyPlanner> with TickerProviderStateMix
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: Text(session == null ? 'Add Task' : 'Edit Task'),
+        backgroundColor: isDark ? const Color(0xFF1E293B) : Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(30)),
+        title: Text(session == null ? 'New Mission' : 'Update Mission', 
+          style: TextStyle(fontWeight: FontWeight.w900, color: isDark ? Colors.white : Colors.black)),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            TextField(controller: subjectCtrl, decoration: const InputDecoration(hintText: "Subject")),
-            TextField(controller: timeCtrl, decoration: const InputDecoration(hintText: "Time (e.g. 10:00 AM)")),
-            TextField(controller: durationCtrl, decoration: const InputDecoration(hintText: "Duration (e.g. 1h)")),
+            _buildDialogField(subjectCtrl, "Subject Name", Icons.book_rounded),
+            const SizedBox(height: 12),
+            _buildDialogField(timeCtrl, "Start Time (e.g. 10:00 AM)", Icons.access_time_filled_rounded),
+            const SizedBox(height: 12),
+            _buildDialogField(durationCtrl, "Duration (e.g. 1h)", Icons.hourglass_full_rounded),
           ],
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text("Cancel")),
-          ElevatedButton(onPressed: () => _saveSession(existingSession: session), child: const Text("Save")),
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text("Maybe later")),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: isDark ? const Color(0xFF6366F1) : const Color(0xFF1E293B), shape: const StadiumBorder()),
+            onPressed: () => _saveSession(existingSession: session), 
+            child: const Text("Save Task", style: TextStyle(color: Colors.white))),
         ],
+      ),
+    );
+  }
+
+  Widget _buildDialogField(TextEditingController ctrl, String hint, IconData icon) {
+    final isDark = widget.isDarkMode;
+    return TextField(
+      controller: ctrl, 
+      style: TextStyle(color: isDark ? Colors.white : Colors.black),
+      decoration: InputDecoration(
+        prefixIcon: Icon(icon, size: 18, color: isDark ? Colors.white70 : Colors.black54),
+        hintText: hint,
+        hintStyle: TextStyle(color: isDark ? Colors.white30 : Colors.black38),
+        filled: true,
+        fillColor: isDark ? Colors.white.withOpacity(0.05) : Colors.grey.shade100,
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(15), borderSide: BorderSide.none)
       ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final isDark = widget.isDarkMode;
     return Scaffold(
-      backgroundColor: Colors.grey[50],
-      floatingActionButton: FloatingActionButton(
+      backgroundColor: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFF),
+      floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _showSessionDialog(),
-        backgroundColor: Colors.indigo,
-        child: const Icon(Icons.add, color: Colors.white),
+        backgroundColor: isDark ? const Color(0xFF6366F1) : const Color(0xFF1E293B),
+        label: const Text("ADD TASK", style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: 1, color: Colors.white)),
+        icon: const Icon(Icons.add, color: Colors.white),
       ),
       body: SafeArea(
         child: Column(
@@ -441,17 +610,21 @@ class _StudyPlannerState extends State<StudyPlanner> with TickerProviderStateMix
             _buildDateSelector(),
             TabBar(
               controller: _tabController,
-              labelColor: Colors.indigo,
-              unselectedLabelColor: Colors.grey,
-              indicatorColor: Colors.indigo,
-              tabs: const [Tab(text: 'Daily'), Tab(text: 'Calendar')],
+              labelColor: const Color(0xFF6366F1),
+              unselectedLabelColor: isDark ? Colors.white30 : Colors.grey,
+              labelStyle: const TextStyle(fontWeight: FontWeight.w900, fontSize: 14),
+              indicator: const UnderlineTabIndicator(
+                borderSide: BorderSide(width: 4, color: Color(0xFF6366F1)),
+                insets: EdgeInsets.symmetric(horizontal: 40),
+              ),
+              tabs: const [Tab(text: 'SESSIONS'), Tab(text: 'CALENDAR')],
             ),
             Expanded(
               child: TabBarView(
                 controller: _tabController,
                 children: [
-                  _buildDailyList(),
-                  _overallProgress == 1.0 && _sessions.isNotEmpty ? _buildCongratsView() : _buildCalendarGridView(),
+                  _overallProgress == 1.0 && _sessions.isNotEmpty ? _buildCongratsView() : _buildDailyList(),
+                  _buildCalendarGridView(),
                 ],
               ),
             ),

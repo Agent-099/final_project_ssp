@@ -16,7 +16,6 @@ class Dashboard extends StatelessWidget {
     required this.pendingTasks,
   });
 
-  // --- Smart Greeting Logic ---
   String _getGreeting() {
     var hour = DateTime.now().hour;
     if (hour < 12) return 'Good Morning';
@@ -24,82 +23,67 @@ class Dashboard extends StatelessWidget {
     return 'Good Evening';
   }
 
-  String _getMotivation() {
-    var hour = DateTime.now().hour;
-    if (hour < 12) return "Let's kickstart your goals! ☕";
-    if (hour < 17) return "Keep the momentum going! ⚡";
-    return "Finish the day strong! 🌙";
-  }
-
   @override
   Widget build(BuildContext context) {
     final String currentDate = DateFormat('EEEE, MMM d').format(DateTime.now());
 
     return Scaffold(
-      backgroundColor: const Color(0xFFFBFDFF),
+      // Dynamic Background
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor, 
       body: Stack(
         children: [
-          // Background Aesthetic Glows
-          Positioned(
-            top: -100,
-            right: -50,
-            child: Container(
-              width: 300,
-              height: 300,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: const Color(0xFF6366F1).withOpacity(0.05),
-              ),
-            ),
-          ),
-          SingleChildScrollView(
-            physics: const BouncingScrollPhysics(),
-            child: Column(
-              children: [
-                _Header(
-                  currentDate: currentDate, 
-                  nickname: nickname, 
-                  greeting: _getGreeting(),
-                  motivation: _getMotivation(),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 120),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      _BentoStats(
-                        studyHours: studyHours,
-                        attendanceRate: attendanceRate,
-                        pendingTasks: pendingTasks,
-                      ),
-                      const SizedBox(height: 40),
-                      _buildSectionHeader("Today's Focus", "2 active sessions"),
-                      const SizedBox(height: 16),
-                      const _ModernScheduleCard(
-                        time: '09:00 - 11:00',
-                        subject: 'Mathematics',
-                        topic: 'Calculus - Chapter 5',
-                        icon: Icons.functions_rounded,
-                        color: Color(0xFF6366F1),
-                      ),
-                      const _ModernScheduleCard(
-                        time: '13:00 - 15:00',
-                        subject: 'Physics',
-                        topic: 'Lab Experiment',
-                        icon: Icons.biotech_rounded,
-                        color: Color(0xFF10B981),
-                      ),
-                      const SizedBox(height: 40),
-                      _buildSectionHeader("Weekly Pulse", "Last 7 days"),
-                      const SizedBox(height: 16),
-                      _WeeklyProgressCard(
-                        studyHours: studyHours,
-                        attendanceRate: attendanceRate,
-                      ),
-                    ],
+          _buildBackgroundDecor(),
+          SafeArea(
+            child: SingleChildScrollView(
+              physics: const BouncingScrollPhysics(),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _PremiumHeader(
+                    nickname: nickname,
+                    greeting: _getGreeting(),
+                    currentDate: currentDate,
                   ),
-                ),
-              ],
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 20),
+                    child: Column(
+                      children: [
+                        _EnhancedBentoGrid(
+                          studyHours: studyHours,
+                          attendanceRate: attendanceRate,
+                          pendingTasks: pendingTasks,
+                        ),
+                        const SizedBox(height: 32),
+                        _buildSectionHeader(context, "Quick Actions"),
+                        const SizedBox(height: 16),
+                        _buildQuickActionRow(context),
+                        const SizedBox(height: 32),
+                        _buildSectionHeader(context, "Today's Schedule"),
+                        const SizedBox(height: 16),
+                        const _GlassScheduleCard(
+                          time: '09:00 AM',
+                          subject: 'Advanced Mathematics',
+                          topic: 'Vector Calculus',
+                          color: Color(0xFF6366F1),
+                          icon: Icons.functions_rounded,
+                        ),
+                        const _GlassScheduleCard(
+                          time: '01:30 PM',
+                          subject: 'Quantum Physics',
+                          topic: 'Wave-Particle Duality',
+                          color: Color(0xFFEC4899),
+                          icon: Icons.waves_rounded,
+                        ),
+                        const SizedBox(height: 32),
+                        _buildSectionHeader(context, "Performance Tracker"),
+                        const SizedBox(height: 16),
+                        _DarkProgressCard(studyHours: studyHours, attendanceRate: attendanceRate),
+                        const SizedBox(height: 100),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ],
@@ -107,161 +91,188 @@ class Dashboard extends StatelessWidget {
     );
   }
 
-  Widget _buildSectionHeader(String title, String subtitle) {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      crossAxisAlignment: CrossAxisAlignment.end,
+  Widget _buildBackgroundDecor() {
+    return Stack(
       children: [
-        Text(title, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: Color(0xFF0F172A))),
-        Text(subtitle, style: const TextStyle(fontSize: 13, color: Color(0xFF94A3B8), fontWeight: FontWeight.w500)),
+        Positioned(
+          top: -50,
+          left: -50,
+          child: CircleAvatar(radius: 120, backgroundColor: const Color(0xFF6366F1).withOpacity(0.1)),
+        ),
+        Positioned(
+          top: 200,
+          right: -80,
+          child: CircleAvatar(radius: 150, backgroundColor: const Color(0xFFEC4899).withOpacity(0.05)),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildSectionHeader(BuildContext context, String title) {
+    final bool isDark = Theme.of(context).brightness == Brightness.dark;
+    return Row(
+      children: [
+        Container(
+          width: 4,
+          height: 24,
+          decoration: BoxDecoration(
+            color: const Color(0xFF6366F1),
+            borderRadius: BorderRadius.circular(10),
+          ),
+        ),
+        const SizedBox(width: 12),
+        Text(
+          title,
+          style: TextStyle(
+            fontSize: 20, 
+            fontWeight: FontWeight.w900, 
+            color: isDark ? Colors.white : const Color(0xFF1E293B)
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildQuickActionRow(BuildContext context) {
+    return const Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        _QuickActionIcon(icon: Icons.add_rounded, label: "Add Task", color: Color(0xFF6366F1)),
+        _QuickActionIcon(icon: Icons.timer_outlined, label: "Focus", color: Color(0xFF10B981)),
+        _QuickActionIcon(icon: Icons.book_rounded, label: "Library", color: Color(0xFFF59E0B)),
+        _QuickActionIcon(icon: Icons.people_rounded, label: "Group", color: Color(0xFF8B5CF6)),
       ],
     );
   }
 }
 
-class _Header extends StatelessWidget {
-  const _Header({
-    required this.currentDate, 
-    required this.nickname, 
-    required this.greeting, 
-    required this.motivation
-  });
-  final String currentDate, nickname, greeting, motivation;
+class _PremiumHeader extends StatelessWidget {
+  const _PremiumHeader({required this.nickname, required this.greeting, required this.currentDate});
+  final String nickname, greeting, currentDate;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(24, 70, 24, 30),
+    final bool isDark = Theme.of(context).brightness == Brightness.dark;
+    return Padding(
+      padding: const EdgeInsets.all(24.0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                currentDate.toUpperCase(),
-                style: const TextStyle(
-                  color: Color(0xFF6366F1),
-                  fontSize: 12,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 1.2,
-                ),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(currentDate, style: const TextStyle(color: Color(0xFF94A3B8), fontWeight: FontWeight.bold, fontSize: 13)),
+                  const SizedBox(height: 4),
+                  Text(
+                    "$greeting, $nickname!", 
+                    style: TextStyle(
+                      fontSize: 28, 
+                      fontWeight: FontWeight.w900, 
+                      color: isDark ? Colors.white : const Color(0xFF0F172A)
+                    )
+                  ),
+                ],
               ),
-              const CircleAvatar(
-                radius: 20,
-                backgroundColor: Color(0xFFE2E8F0),
-                child: Icon(Icons.notifications_none_rounded, color: Color(0xFF64748B), size: 20),
-              ),
+              const _NotificationBadge(),
             ],
           ),
           const SizedBox(height: 20),
-          Text(
-            '$greeting, $nickname!',
-            style: const TextStyle(
-              fontSize: 32,
-              fontWeight: FontWeight.w900,
-              color: Color(0xFF0F172A),
-              letterSpacing: -1,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            motivation,
-            style: const TextStyle(
-              fontSize: 16,
-              color: Color(0xFF64748B),
-              fontWeight: FontWeight.w500,
-            ),
-          ),
+          const _SearchBar(),
         ],
       ),
     );
   }
 }
 
-class _BentoStats extends StatelessWidget {
-  const _BentoStats({required this.studyHours, required this.attendanceRate, required this.pendingTasks});
-  final int studyHours, pendingTasks;
-  final double attendanceRate;
-
+class _NotificationBadge extends StatelessWidget {
+  const _NotificationBadge();
   @override
   Widget build(BuildContext context) {
-    return Row(
+    final bool isDark = Theme.of(context).brightness == Brightness.dark;
+    return Stack(
       children: [
-        // Large Primary Card
-        Expanded(
-          flex: 3,
-          child: _StatTile(
-            label: "Focus Time",
-            value: "${studyHours}h",
-            icon: Icons.bolt_rounded,
-            gradient: const [Color(0xFF6366F1), Color(0xFF8B5CF6)],
+        Container(
+          padding: const EdgeInsets.all(10),
+          decoration: BoxDecoration(
+            color: isDark ? Colors.white.withOpacity(0.05) : Colors.white, 
+            borderRadius: BorderRadius.circular(14), 
+            boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 10)]
           ),
+          child: Icon(Icons.notifications_outlined, color: isDark ? Colors.white70 : const Color(0xFF64748B)),
         ),
-        const SizedBox(width: 12),
-        // Two Stacked Smaller Cards
-        Expanded(
-          flex: 2,
-          child: SizedBox(
-            height: 180,
-            child: Column(
-              children: [
-                _MiniStatTile(
-                  value: "${attendanceRate.toInt()}%",
-                  label: "Attendance",
-                  icon: Icons.check_circle_outline_rounded,
-                  color: const Color(0xFF10B981),
-                ),
-                const SizedBox(height: 12),
-                _MiniStatTile(
-                  value: "$pendingTasks",
-                  label: "Pending",
-                  icon: Icons.assignment_outlined,
-                  color: const Color(0xFFF59E0B),
-                ),
-              ],
-            ),
-          ),
+        Positioned(
+          right: 10, 
+          top: 10, 
+          child: Container(
+            height: 8, 
+            width: 8, 
+            decoration: const BoxDecoration(color: Colors.redAccent, shape: BoxShape.circle)
+          )
         ),
       ],
     );
   }
 }
 
-class _StatTile extends StatelessWidget {
-  const _StatTile({required this.label, required this.value, required this.icon, required this.gradient});
-  final String label, value;
-  final IconData icon;
-  final List<Color> gradient;
+class _SearchBar extends StatelessWidget {
+  const _SearchBar();
+  @override
+  Widget build(BuildContext context) {
+    final bool isDark = Theme.of(context).brightness == Brightness.dark;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      decoration: BoxDecoration(
+        color: isDark ? Colors.white.withOpacity(0.05) : Colors.white, 
+        borderRadius: BorderRadius.circular(20), 
+        boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.03), blurRadius: 20, offset: const Offset(0, 10))]
+      ),
+      child: TextField(
+        style: TextStyle(color: isDark ? Colors.white : Colors.black87),
+        decoration: const InputDecoration(
+          icon: Icon(Icons.search, color: Color(0xFF94A3B8)), 
+          hintText: "Search your courses...", 
+          border: InputBorder.none, 
+          hintStyle: TextStyle(color: Color(0xFF94A3B8))
+        ),
+      ),
+    );
+  }
+}
+
+class _EnhancedBentoGrid extends StatelessWidget {
+  const _EnhancedBentoGrid({required this.studyHours, required this.attendanceRate, required this.pendingTasks});
+  final int studyHours, pendingTasks;
+  final double attendanceRate;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      height: 180,
-      padding: const EdgeInsets.all(24),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(colors: gradient, begin: Alignment.topLeft, end: Alignment.bottomRight),
-        borderRadius: BorderRadius.circular(32),
-        boxShadow: [
-          BoxShadow(color: gradient[0].withOpacity(0.3), blurRadius: 20, offset: const Offset(0, 10)),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+    return SizedBox(
+      height: 220,
+      child: Row(
         children: [
-          Container(
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(color: Colors.white.withOpacity(0.2), borderRadius: BorderRadius.circular(12)),
-            child: Icon(icon, color: Colors.white, size: 24),
+          Expanded(
+            flex: 1,
+            child: _MainBentoCard(
+              title: "Focus\nHours",
+              value: "$studyHours",
+              subtitle: "Top 5% this week",
+              icon: Icons.local_fire_department_rounded,
+              color: const Color(0xFF6366F1),
+            ),
           ),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(value, style: const TextStyle(color: Colors.white, fontSize: 36, fontWeight: FontWeight.w900, letterSpacing: -1)),
-              Text(label, style: TextStyle(color: Colors.white.withOpacity(0.8), fontSize: 14, fontWeight: FontWeight.w600)),
-            ],
+          const SizedBox(width: 16),
+          Expanded(
+            flex: 1,
+            child: Column(
+              children: [
+                _SmallBentoCard(label: "Attendance", value: "${attendanceRate.toInt()}%", icon: Icons.radar_rounded, color: const Color(0xFF10B981)),
+                const SizedBox(height: 16),
+                _SmallBentoCard(label: "Pending", value: "$pendingTasks", icon: Icons.pending_actions_rounded, color: const Color(0xFFF59E0B)),
+              ],
+            ),
           ),
         ],
       ),
@@ -269,34 +280,67 @@ class _StatTile extends StatelessWidget {
   }
 }
 
-class _MiniStatTile extends StatelessWidget {
-  const _MiniStatTile({required this.value, required this.label, required this.icon, required this.color});
-  final String value, label;
+class _MainBentoCard extends StatelessWidget {
+  const _MainBentoCard({required this.title, required this.value, required this.subtitle, required this.icon, required this.color});
+  final String title, value, subtitle;
   final IconData icon;
   final Color color;
 
   @override
   Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(24),
+      decoration: BoxDecoration(
+        color: color,
+        borderRadius: BorderRadius.circular(32),
+        boxShadow: [BoxShadow(color: color.withOpacity(0.3), blurRadius: 25, offset: const Offset(0, 12))],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, color: Colors.white, size: 32),
+          const Spacer(),
+          Text(value, style: const TextStyle(color: Colors.white, fontSize: 48, fontWeight: FontWeight.w900)),
+          Text(title, style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold, height: 1.1)),
+          const SizedBox(height: 8),
+          Text(subtitle, style: TextStyle(color: Colors.white.withOpacity(0.7), fontSize: 12)),
+        ],
+      ),
+    );
+  }
+}
+
+class _SmallBentoCard extends StatelessWidget {
+  const _SmallBentoCard({required this.label, required this.value, required this.icon, required this.color});
+  final String label, value;
+  final IconData icon;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    final bool isDark = Theme.of(context).brightness == Brightness.dark;
     return Expanded(
       child: Container(
-        width: double.infinity,
-        padding: const EdgeInsets.symmetric(horizontal: 16),
+        padding: const EdgeInsets.symmetric(horizontal: 20),
         decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(24),
-          border: Border.all(color: const Color(0xFFF1F5F9)),
-          boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.02), blurRadius: 10, offset: const Offset(0, 4))],
+          color: isDark ? Colors.white.withOpacity(0.05) : Colors.white, 
+          borderRadius: BorderRadius.circular(28), 
+          boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.02), blurRadius: 10)]
         ),
         child: Row(
           children: [
-            Icon(icon, color: color, size: 20),
-            const SizedBox(width: 12),
+            Container(
+              padding: const EdgeInsets.all(8), 
+              decoration: BoxDecoration(color: color.withOpacity(0.1), shape: BoxShape.circle), 
+              child: Icon(icon, color: color, size: 20)
+            ),
+            const SizedBox(width: 16),
             Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(value, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: Color(0xFF0F172A))),
-                Text(label, style: const TextStyle(fontSize: 11, color: Color(0xFF94A3B8), fontWeight: FontWeight.bold)),
+                Text(value, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: isDark ? Colors.white : const Color(0xFF1E293B))),
+                Text(label, style: const TextStyle(fontSize: 12, color: Color(0xFF94A3B8), fontWeight: FontWeight.w600)),
               ],
             )
           ],
@@ -306,115 +350,139 @@ class _MiniStatTile extends StatelessWidget {
   }
 }
 
-class _ModernScheduleCard extends StatelessWidget {
-  const _ModernScheduleCard({required this.time, required this.subject, required this.topic, required this.icon, required this.color});
+class _GlassScheduleCard extends StatelessWidget {
+  const _GlassScheduleCard({required this.time, required this.subject, required this.topic, required this.color, required this.icon});
   final String time, subject, topic;
-  final IconData icon;
   final Color color;
+  final IconData icon;
 
   @override
   Widget build(BuildContext context) {
+    final bool isDark = Theme.of(context).brightness == Brightness.dark;
     return Container(
       margin: const EdgeInsets.only(bottom: 16),
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(28),
-        border: Border.all(color: const Color(0xFFF1F5F9)),
-      ),
-      child: Row(
-        children: [
-          Container(
-            height: 50, width: 50,
-            decoration: BoxDecoration(color: color.withOpacity(0.1), borderRadius: BorderRadius.circular(16)),
-            child: Icon(icon, color: color),
-          ),
-          const SizedBox(width: 16),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+      height: 100,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(30),
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+          child: Container(
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              color: isDark ? Colors.white.withOpacity(0.05) : Colors.white.withOpacity(0.7),
+              border: Border.all(color: isDark ? Colors.white12 : Colors.white.withOpacity(0.3)),
+              borderRadius: BorderRadius.circular(30),
+            ),
+            child: Row(
               children: [
-                Text(subject, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16, color: Color(0xFF0F172A))),
-                Text(topic, style: const TextStyle(color: Color(0xFF64748B), fontSize: 13, fontWeight: FontWeight.w500)),
+                Container(
+                  width: 50, height: 50, 
+                  decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(18)), 
+                  child: Icon(icon, color: Colors.white)
+                ),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
+                    Text(subject, style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16, color: isDark ? Colors.white : const Color(0xFF1E293B))),
+                    Text(topic, style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 13)),
+                  ]),
+                ),
+                Text(time, style: const TextStyle(fontWeight: FontWeight.w800, color: Color(0xFF6366F1))),
               ],
             ),
           ),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Text(time.split(' - ')[0], style: const TextStyle(fontWeight: FontWeight.w800, color: Color(0xFF0F172A), fontSize: 15)),
-              const Text("Today", style: TextStyle(color: Color(0xFF94A3B8), fontSize: 11, fontWeight: FontWeight.bold)),
-            ],
-          ),
-        ],
+        ),
       ),
     );
   }
 }
 
-class _WeeklyProgressCard extends StatelessWidget {
-  const _WeeklyProgressCard({required this.studyHours, required this.attendanceRate});
+class _DarkProgressCard extends StatelessWidget {
+  const _DarkProgressCard({required this.studyHours, required this.attendanceRate});
   final int studyHours;
   final double attendanceRate;
 
   @override
   Widget build(BuildContext context) {
+    final bool isDark = Theme.of(context).brightness == Brightness.dark;
     return Container(
-      padding: const EdgeInsets.all(28),
+      padding: const EdgeInsets.all(24),
       decoration: BoxDecoration(
-        color: const Color(0xFF0F172A),
-        borderRadius: BorderRadius.circular(32),
-        boxShadow: [BoxShadow(color: const Color(0xFF0F172A).withOpacity(0.2), blurRadius: 20, offset: const Offset(0, 10))],
+        color: isDark ? Colors.black.withOpacity(0.3) : const Color(0xFF0F172A),
+        borderRadius: BorderRadius.circular(35),
+        border: isDark ? Border.all(color: Colors.white10) : null,
+        boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.3), blurRadius: 20, offset: const Offset(0, 10))],
       ),
       child: Column(
         children: [
-          _ModernProgressRow(label: "Study Goal", current: studyHours, total: 20, color: const Color(0xFF818CF8)),
-          const SizedBox(height: 24),
-          _ModernProgressRow(label: "Attendance", current: attendanceRate.toInt(), total: 100, color: const Color(0xFF34D399), isPercent: true),
+          _ModernBar(label: "Weekly Study Goal", current: studyHours, total: 40, color: const Color(0xFF818CF8)),
+          const SizedBox(height: 20),
+          _ModernBar(label: "Attendance Rate", current: attendanceRate.toInt(), total: 100, color: const Color(0xFF2DD4BF)),
         ],
       ),
     );
   }
 }
 
-class _ModernProgressRow extends StatelessWidget {
-  const _ModernProgressRow({required this.label, required this.current, required this.total, required this.color, this.isPercent = false});
+class _ModernBar extends StatelessWidget {
+  const _ModernBar({required this.label, required this.current, required this.total, required this.color});
   final String label;
   final int current, total;
   final Color color;
-  final bool isPercent;
 
   @override
   Widget build(BuildContext context) {
-    double progress = (current / total).clamp(0.0, 1.0);
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+          Text(label, style: const TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.bold)),
+          Text("$current/$total", style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+        ]),
+        const SizedBox(height: 10),
+        Stack(
           children: [
-            Text(label, style: const TextStyle(color: Colors.white60, fontSize: 14, fontWeight: FontWeight.w600)),
-            Text(isPercent ? "$current%" : "$current/$total hrs", style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900)),
-          ],
-        ),
-        const SizedBox(height: 12),
-        ClipRRect(
-          borderRadius: BorderRadius.circular(10),
-          child: Stack(
-            children: [
-              Container(height: 8, width: double.infinity, color: Colors.white10),
-              AnimatedContainer(
-                duration: const Duration(milliseconds: 1200),
-                curve: Curves.easeOutCubic,
-                height: 8,
-                width: MediaQuery.of(context).size.width * 0.65 * progress,
+            Container(height: 10, decoration: BoxDecoration(color: Colors.white10, borderRadius: BorderRadius.circular(20))),
+            FractionallySizedBox(
+              widthFactor: (current / total).clamp(0, 1),
+              child: Container(
+                height: 10,
                 decoration: BoxDecoration(
                   color: color,
-                  boxShadow: [BoxShadow(color: color.withOpacity(0.4), blurRadius: 8)],
+                  borderRadius: BorderRadius.circular(20),
+                  boxShadow: [BoxShadow(color: color.withOpacity(0.5), blurRadius: 10)],
                 ),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
+      ],
+    );
+  }
+}
+
+class _QuickActionIcon extends StatelessWidget {
+  const _QuickActionIcon({required this.icon, required this.label, required this.color});
+  final IconData icon;
+  final String label;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    final bool isDark = Theme.of(context).brightness == Brightness.dark;
+    return Column(
+      children: [
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: isDark ? Colors.white.withOpacity(0.05) : Colors.white, 
+            borderRadius: BorderRadius.circular(20), 
+            border: Border.all(color: isDark ? Colors.white12 : const Color(0xFFF1F5F9))
+          ),
+          child: Icon(icon, color: color),
+        ),
+        const SizedBox(height: 8),
+        Text(label, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF94A3B8))),
       ],
     );
   }
