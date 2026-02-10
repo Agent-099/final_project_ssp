@@ -13,23 +13,30 @@ class BottomNav extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final bool isDark = Theme.of(context).brightness == Brightness.dark;
+
     return Container(
-      // Increased height slightly to accommodate text without cramping
-      padding: const EdgeInsets.only(bottom: 20, left: 12, right: 12),
+      padding: const EdgeInsets.only(bottom: 24, left: 16, right: 16),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(30),
+        borderRadius: BorderRadius.circular(28),
         child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 15, sigmaY: 15),
+          filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
           child: Container(
-            height: 80, // Slightly taller for labels
+            height: 72,
             decoration: BoxDecoration(
-              color: Colors.white.withOpacity(0.7),
-              borderRadius: BorderRadius.circular(30),
-              border: Border.all(color: Colors.white.withOpacity(0.4)),
+              color: isDark 
+                  ? const Color(0xFF1E293B).withOpacity(0.8) 
+                  : Colors.white.withOpacity(0.75),
+              borderRadius: BorderRadius.circular(28),
+              border: Border.all(
+                color: isDark 
+                    ? Colors.white.withOpacity(0.08) 
+                    : Colors.white.withOpacity(0.5),
+              ),
               boxShadow: [
                 BoxShadow(
-                  color: Colors.black.withOpacity(0.08),
-                  blurRadius: 25,
+                  color: Colors.black.withOpacity(0.12),
+                  blurRadius: 30,
                   offset: const Offset(0, 10),
                 ),
               ],
@@ -37,12 +44,11 @@ class BottomNav extends StatelessWidget {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceEvenly,
               children: [
-                _buildNavItem(context, 'home', Icons.home_rounded, 'Home'),
-                _buildNavItem(context, 'planner', Icons.calendar_today_rounded, 'Planner'),
-                _buildNavItem(context, 'attendance', Icons.assignment_rounded, 'Attendance'),
-                _buildNavItem(context, 'assignments', Icons.task_alt_rounded, 'Tasks'),
-                _buildNavItem(context, 'progress', Icons.auto_graph_rounded, 'Chart'),
-                _buildNavItem(context, 'profile', Icons.person_rounded, 'Me'),
+                _buildNavItem(context, 'home', Icons.grid_view_rounded, 'Home'),
+                _buildNavItem(context, 'planner', Icons.calendar_today_rounded, 'Plan'),
+                _buildNavItem(context, 'attendance', Icons.check_circle_outline_rounded, 'Attend'),
+                _buildNavItem(context, 'assignments', Icons.layers_outlined, 'Tasks'),
+                _buildNavItem(context, 'profile', Icons.person_2_outlined, 'Me'),
               ],
             ),
           ),
@@ -53,55 +59,47 @@ class BottomNav extends StatelessWidget {
 
   Widget _buildNavItem(BuildContext context, String tab, IconData icon, String label) {
     final bool isActive = activeTab == tab;
-    final Color activeColor = Theme.of(context).primaryColor;
+    final Color activeColor = const Color(0xFF6366F1); // Modern Indigo
+    final Color inactiveColor = Colors.grey.withOpacity(0.6);
 
     return GestureDetector(
       onTap: () => onTabChanged(tab),
       behavior: HitTestBehavior.opaque,
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 400),
-        curve: Curves.fastOutSlowIn,
-        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 10),
+        duration: const Duration(milliseconds: 500),
+        curve: Curves.elasticOut,
+        padding: EdgeInsets.symmetric(vertical: 10, horizontal: isActive ? 16 : 12),
         decoration: BoxDecoration(
-          // Background pill becomes more visible when active
-          color: isActive ? activeColor.withOpacity(0.1) : Colors.transparent,
-          borderRadius: BorderRadius.circular(16),
+          // Background "Pill" that appears to grow
+          color: isActive ? activeColor.withOpacity(0.12) : Colors.transparent,
+          borderRadius: BorderRadius.circular(20),
         ),
-        child: Column(
+        child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            AnimatedScale(
-              scale: isActive ? 1.1 : 1.0,
-              duration: const Duration(milliseconds: 300),
-              child: Icon(
-                icon,
-                color: isActive ? activeColor : Colors.grey[600],
-                size: 24,
-              ),
+            Icon(
+              icon,
+              color: isActive ? activeColor : inactiveColor,
+              size: 24,
             ),
-            const SizedBox(height: 2),
-            // The 2026 Animated Label
-            AnimatedCrossFade(
-              duration: const Duration(milliseconds: 250),
-              firstChild: Text(
-                label,
-                style: TextStyle(
-                  color: activeColor,
-                  fontSize: 11,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              // Second child is an empty space or a tiny dot
-              secondChild: Container(
-                margin: const EdgeInsets.only(top: 4),
-                height: 3,
-                width: 3,
-                decoration: BoxDecoration(
-                  color: Colors.grey[400],
-                  shape: BoxShape.circle,
-                ),
-              ),
-              crossFadeState: isActive ? CrossFadeState.showFirst : CrossFadeState.showSecond,
+            // The satisfying sliding label animation
+            AnimatedSize(
+              duration: const Duration(milliseconds: 300),
+              curve: Curves.easeInOut,
+              child: isActive
+                  ? Padding(
+                      padding: const EdgeInsets.only(left: 8.0),
+                      child: Text(
+                        label,
+                        style: TextStyle(
+                          color: activeColor,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 0.5,
+                        ),
+                      ),
+                    )
+                  : const SizedBox.shrink(),
             ),
           ],
         ),

@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'dart:ui';
+import 'package:firebase_core/firebase_core.dart'; 
+import 'package:firebase_auth/firebase_auth.dart'; 
+import 'package:cloud_firestore/cloud_firestore.dart'; 
+import 'firebase_options.dart'; 
 
 // Components
 import 'components/welcomescreen.dart';
@@ -9,10 +12,13 @@ import 'components/dashboard.dart';
 import 'components/studyplanner.dart';
 import 'components/attendancetracker.dart';
 import 'components/assignmentmanager.dart';
-import 'components/progressoverview.dart';
 import 'components/profile.dart';
 
-void main() {
+void main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await Firebase.initializeApp(
+    options: DefaultFirebaseOptions.currentPlatform,
+  );
   runApp(const StudyTrackApp());
 }
 
@@ -25,14 +31,6 @@ class StudyTrackApp extends StatefulWidget {
 
 class _StudyTrackAppState extends State<StudyTrackApp> {
   bool _isDarkMode = false;
-
-  void _toggleTheme(bool val) async {
-    setState(() {
-      _isDarkMode = val;
-    });
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool('is_dark_mode', val);
-  }
 
   @override
   void initState() {
@@ -47,25 +45,49 @@ class _StudyTrackAppState extends State<StudyTrackApp> {
     });
   }
 
+  void _toggleTheme(bool val) async {
+    setState(() {
+      _isDarkMode = val;
+    });
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('is_dark_mode', val);
+  }
+
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'StudyTrack',
       debugShowCheckedModeBanner: false,
+      themeMode: _isDarkMode ? ThemeMode.dark : ThemeMode.light,
       theme: ThemeData(
         brightness: Brightness.light,
-        primarySwatch: Colors.indigo,
-        scaffoldBackgroundColor: const Color(0xFFF1F5F9),
         useMaterial3: true,
+        scaffoldBackgroundColor: const Color(0xFFF1F5F9),
       ),
       darkTheme: ThemeData(
         brightness: Brightness.dark,
-        primarySwatch: Colors.indigo,
-        scaffoldBackgroundColor: const Color(0xFF0F172A),
         useMaterial3: true,
+        scaffoldBackgroundColor: const Color(0xFF0F172A),
       ),
-      themeMode: _isDarkMode ? ThemeMode.dark : ThemeMode.light,
-      home: AppRoot(isDarkMode: _isDarkMode, onThemeChanged: _toggleTheme),
+      home: StreamBuilder<User?>(
+        key: const ValueKey('auth-logic'),
+        stream: FirebaseAuth.instance.authStateChanges(),
+        builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const Scaffold(body: Center(child: CircularProgressIndicator()));
+          }
+          if (snapshot.hasData) {
+            return AppRoot(
+              key: const PageStorageKey('app-root-stable'),
+              isDarkMode: _isDarkMode, 
+              onThemeChanged: _toggleTheme,
+              uid: snapshot.data!.uid,
+            );
+          }
+          // If no user, show WelcomeScreen
+          return WelcomeScreen(onOnboardingComplete: (nickname) async {});
+        },
+      ),
     );
   }
 }
@@ -73,11 +95,13 @@ class _StudyTrackAppState extends State<StudyTrackApp> {
 class AppRoot extends StatefulWidget {
   final bool isDarkMode;
   final Function(bool) onThemeChanged;
+  final String uid;
 
   const AppRoot({
     super.key, 
     required this.isDarkMode, 
-    required this.onThemeChanged
+    required this.onThemeChanged,
+    required this.uid,
   });
 
   @override
@@ -85,134 +109,65 @@ class AppRoot extends StatefulWidget {
 }
 
 class _AppRootState extends State<AppRoot> {
-  bool _isOnboarded = false;
-  String _nickname = '';
-  String _activeTab = 'home';
-
-  // --- DATA SOURCE ---
-  // These variables are the "Source of Truth" for your app.
-  // When you add Firebase later, these will be updated dynamically.
-  final int _studyHours = 15;
-  final int _attendanceRate = 87;
-  final int _pendingTasks = 3;
-  final int _completedTasks = 2;
-  final int _totalTasks = 5;
-
-  final List<Map<String, dynamic>> _subjects = [
-    {'name': 'Mathematics', 'attended': 18, 'total': 20},
-    {'name': 'Networking', 'attended': 15, 'total': 18},
-    {'name': 'Flutter', 'attended': 10, 'total': 12},
-  ];
-
-  @override
-  void initState() {
-    super.initState();
-    _loadSavedData();
-  }
-
-  Future<void> _loadSavedData() async {
-    final prefs = await SharedPreferences.getInstance();
-    final savedNickname = prefs.getString('studytrack_nickname');
-    if (savedNickname != null && savedNickname.isNotEmpty) {
-      setState(() {
-        _nickname = savedNickname;
-        _isOnboarded = true;
-      });
-    }
-  }
-
-  Future<void> _handleOnboardingComplete(String userNickname) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString('studytrack_nickname', userNickname);
-    setState(() {
-      _nickname = userNickname;
-      _isOnboarded = true;
-    });
-  }
-
-  Future<void> _handleNicknameChange(String newNickname) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString('studytrack_nickname', newNickname);
-    setState(() {
-      _nickname = newNickname;
-    });
-  }
-
-  Future<void> _handleLogout() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.remove('studytrack_nickname');
-    setState(() {
-      _isOnboarded = false;
-      _nickname = '';
-      _activeTab = 'home';
-    });
-  }
-
-  // --- TAB NAVIGATION ---
-  Widget _buildActiveTab() {
-    switch (_activeTab) {
-      case 'home':
-        return Dashboard(
-          nickname: _nickname,
-          studyHours: _studyHours,
-          attendanceRate: _attendanceRate.toDouble(),
-          pendingTasks: _pendingTasks,
-        );
-      case 'planner':
-        return StudyPlanner(isDarkMode: widget.isDarkMode);
-      case 'attendance':
-        return AttendanceTracker(
-          subjectNames: _subjects.map((s) => s['name'] as String).toList(),
-          isDarkMode: widget.isDarkMode,
-        );
-      case 'assignments':
-        return AssignmentManager(isDarkMode: widget.isDarkMode);
-      case 'progress':
-        // Mixing the code here! 
-        // We pass the global variables into the ProgressOverview constructor
-        return ProgressOverview(
-          studyHours: _studyHours, 
-          attendanceRate: _attendanceRate.toDouble(),
-          completedTasks: _completedTasks,
-          totalTasks: _totalTasks,
-          isDarkMode: widget.isDarkMode,
-        );
-      case 'profile':
-        return Profile(
-          nickname: _nickname,
-          isDarkMode: widget.isDarkMode,
-          onThemeChanged: widget.onThemeChanged,
-          onNicknameChange: _handleNicknameChange,
-          onLogout: _handleLogout,
-        );
-      default:
-        return Dashboard(
-          nickname: _nickname,
-          studyHours: _studyHours,
-          attendanceRate: _attendanceRate.toDouble(),
-          pendingTasks: _pendingTasks,
-        );
-    }
-  }
+  // --- FIXED: Changed index from 4 to 0 so Dashboard is the first screen ---
+  int _selectedIndex = 0; 
+  
+  late final Stream<DocumentSnapshot> _userStream = 
+      FirebaseFirestore.instance.collection('users').doc(widget.uid).snapshots();
 
   @override
   Widget build(BuildContext context) {
-    if (!_isOnboarded) {
-      return WelcomeScreen(
-        onOnboardingComplete: _handleOnboardingComplete,
-      );
-    }
+    return StreamBuilder<DocumentSnapshot>(
+      stream: _userStream,
+      builder: (context, snapshot) {
+        String nickname = "Student";
+        if (snapshot.hasData && snapshot.data!.exists) {
+          nickname = snapshot.data!.get('nickname') ?? "Student";
+        }
 
-    return Scaffold(
-      body: _buildActiveTab(),
-      bottomNavigationBar: BottomNav(
-        activeTab: _activeTab,
-        onTabChanged: (newTab) {
-          setState(() {
-            _activeTab = newTab;
-          });
-        },
-      ),
+        return Scaffold(
+          body: IndexedStack(
+            index: _selectedIndex,
+            children: [
+              const Dashboard(),
+              StudyPlanner(isDarkMode: widget.isDarkMode),
+              AttendanceTracker(
+                subjectNames: const ['Math', 'Network', 'Flutter'],
+                isDarkMode: widget.isDarkMode,
+              ),
+              AssignmentManager(isDarkMode: widget.isDarkMode),
+              Profile(
+                nickname: nickname,
+                isDarkMode: widget.isDarkMode,
+                onThemeChanged: widget.onThemeChanged,
+                onNicknameChange: (name) => FirebaseFirestore.instance
+                    .collection('users').doc(widget.uid).update({'nickname': name}),
+                onLogout: () => FirebaseAuth.instance.signOut(),
+              ),
+            ],
+          ),
+          bottomNavigationBar: BottomNav(
+            activeTab: _mapIndexToTab(_selectedIndex),
+            onTabChanged: (newTab) => setState(() => _selectedIndex = _mapTabToIndex(newTab)),
+          ),
+        );
+      },
     );
+  }
+
+  int _mapTabToIndex(String tab) {
+    switch (tab) {
+      case 'home': return 0;
+      case 'planner': return 1;
+      case 'attendance': return 2;
+      case 'assignments': return 3;
+      case 'profile': return 4;
+      default: return 0;
+    }
+  }
+
+  String _mapIndexToTab(int index) {
+    const tabs = ['home', 'planner', 'attendance', 'assignments', 'profile'];
+    return tabs[index];
   }
 }

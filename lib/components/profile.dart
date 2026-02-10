@@ -1,8 +1,11 @@
 import 'dart:ui';
 import 'dart:io';
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:image_picker/image_picker.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 
 class Profile extends StatefulWidget {
   final String nickname;
@@ -29,31 +32,90 @@ class Profile extends StatefulWidget {
 class _ProfileState extends State<Profile> {
   File? _pickedImage;
   XFile? _webImage;
+  
   late TextEditingController _nicknameController;
-  final TextEditingController _emailController = TextEditingController(text: "student@university.edu");
-  final TextEditingController _phoneController = TextEditingController(text: "+1 234 567 890");
+  final TextEditingController _emailController = TextEditingController();
+  final TextEditingController _phoneController = TextEditingController();
   final TextEditingController _notesController = TextEditingController();
   final TextEditingController _passwordController = TextEditingController();
   final TextEditingController _confirmPasswordController = TextEditingController();
 
-  // Added state for password visibility
   bool _isPasswordVisible = false;
+  bool _isLoading = true;
 
   @override
   void initState() {
     super.initState();
     _nicknameController = TextEditingController(text: widget.nickname);
+    _initProfile();
   }
 
-  @override
-  void dispose() {
-    _nicknameController.dispose();
-    _emailController.dispose();
-    _phoneController.dispose();
-    _notesController.dispose();
-    _passwordController.dispose();
-    _confirmPasswordController.dispose();
-    super.dispose();
+  // --- PERSISTENCE ---
+  String get _storageKey => "profile_data_${FirebaseAuth.instance.currentUser?.uid ?? 'guest'}";
+
+  Future<void> _initProfile() async {
+    final prefs = await SharedPreferences.getInstance();
+    final String? savedData = prefs.getString(_storageKey);
+    final user = FirebaseAuth.instance.currentUser;
+
+    setState(() {
+      _emailController.text = user?.email ?? "no-email@auth.com";
+      if (savedData != null) {
+        final Map<String, dynamic> data = jsonDecode(savedData);
+        _phoneController.text = data['phone'] ?? "+1 234 567 890";
+        _notesController.text = data['notes'] ?? "";
+        if (data['imagePath'] != null && !kIsWeb) {
+          _pickedImage = File(data['imagePath']);
+        }
+      } else {
+        _phoneController.text = "+1 234 567 890";
+      }
+      _isLoading = false;
+    });
+  }
+
+  Future<void> _saveToDisk() async {
+    final prefs = await SharedPreferences.getInstance();
+    final data = {
+      'email': _emailController.text,
+      'phone': _phoneController.text,
+      'notes': _notesController.text,
+      'imagePath': _pickedImage?.path,
+    };
+    await prefs.setString(_storageKey, jsonEncode(data));
+  }
+
+  // --- IMAGE ACTIONS ---
+  void _showImageOptions() {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (context) => Container(
+        decoration: BoxDecoration(
+          color: widget.isDarkMode ? const Color(0xFF1E293B) : Colors.white,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const SizedBox(height: 10),
+            Container(width: 40, height: 4, decoration: BoxDecoration(color: Colors.grey[400], borderRadius: BorderRadius.circular(10))),
+            ListTile(
+              leading: const Icon(Icons.photo_library_rounded, color: Color(0xFF4F46E5)),
+              title: const Text("Upload New Photo", style: TextStyle(fontWeight: FontWeight.bold)),
+              onTap: () { Navigator.pop(context); _pickImage(); },
+            ),
+            if (_pickedImage != null || _webImage != null)
+              ListTile(
+                leading: const Icon(Icons.delete_forever_rounded, color: Colors.redAccent),
+                title: const Text("Remove Current Photo", style: TextStyle(color: Colors.redAccent, fontWeight: FontWeight.bold)),
+                onTap: () { Navigator.pop(context); _deleteImage(); },
+              ),
+            const SizedBox(height: 20),
+          ],
+        ),
+      ),
+    );
   }
 
   Future<void> _pickImage() async {
@@ -65,10 +127,18 @@ class _ProfileState extends State<Profile> {
           _webImage = image;
           _pickedImage = File(image.path);
         });
+        _saveToDisk();
       }
-    } catch (e) {
-      debugPrint("LOG ERROR: $e");
-    }
+    } catch (e) { debugPrint("Image Pick Error: $e"); }
+  }
+
+  void _deleteImage() {
+    setState(() {
+      _pickedImage = null;
+      _webImage = null;
+    });
+    _saveToDisk();
+    _showSnackBar("Profile photo removed");
   }
 
   void _showEditDialog({required String title, required Widget content, required VoidCallback onSave}) {
@@ -81,11 +151,8 @@ class _ProfileState extends State<Profile> {
         actions: [
           TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
           ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF4F46E5),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-            ),
-            onPressed: onSave,
+            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF4F46E5), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
+            onPressed: () { onSave(); _saveToDisk(); },
             child: const Text('Save', style: TextStyle(color: Colors.white)),
           ),
         ],
@@ -95,9 +162,11 @@ class _ProfileState extends State<Profile> {
 
   @override
   Widget build(BuildContext context) {
+    if (_isLoading) return const Scaffold(body: Center(child: CircularProgressIndicator()));
     final isDark = widget.isDarkMode;
 
     return Scaffold(
+      backgroundColor: isDark ? const Color(0xFF0F172A) : const Color(0xFFF1F5F9),
       body: CustomScrollView(
         slivers: [
           _AcademicHeader(
@@ -105,17 +174,12 @@ class _ProfileState extends State<Profile> {
             imageUrl: widget.profileImageUrl,
             pickedImage: _pickedImage,
             webImage: _webImage,
-            onCameraTap: _pickImage,
+            onCameraTap: _showImageOptions,
             onEditNickname: () => _showEditDialog(
               title: "Name",
-              content: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [_buildPopupField(_nicknameController, 'Full Name', Icons.badge_outlined)],
-              ),
+              content: _buildPopupField(_nicknameController, 'Username', Icons.badge_outlined),
               onSave: () {
-                setState(() {
-                  widget.onNicknameChange(_nicknameController.text.trim());
-                });
+                widget.onNicknameChange(_nicknameController.text.trim());
                 Navigator.pop(context);
               },
             ),
@@ -126,86 +190,101 @@ class _ProfileState extends State<Profile> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _sectionLabel("SECURITY & ACCESS"),
+                  // --- PREFERENCES SECTION ---
+                  _sectionLabel("PREFERENCES"),
+                  _GlassCard(
+                    child: SwitchListTile(
+                      secondary: _IconBox(
+                        icon: isDark ? Icons.dark_mode_rounded : Icons.light_mode_rounded,
+                        color: isDark ? Colors.amber : Colors.blue,
+                      ),
+                      title: const Text("Dark Appearance", style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+                      subtitle: Text(isDark ? "Night mode active" : "Day mode active", style: const TextStyle(fontSize: 12)),
+                      value: isDark,
+                      activeColor: const Color(0xFF4F46E5),
+                      onChanged: (bool value) {
+                        // FIX: We call the function to update the global theme
+                        widget.onThemeChanged(value);
+                        // We do NOT call Navigator here. If your main.dart is refreshing,
+                        // ensure you are using a State Management solution like Provider 
+                        // or ensuring the MaterialApp home doesn't reset.
+                      },
+                    ),
+                  ),
+                  const SizedBox(height: 24),
+
+                  _sectionLabel("ACCOUNT SECURITY"),
                   _GlassCard(
                     child: Column(
                       children: [
                         _buildInfoTile(
-                          context, "Email", _emailController.text, Icons.alternate_email_rounded, Colors.teal,
-                          onTap: () => _showEditDialog(
-                            title: "Email",
-                            content: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [_buildPopupField(_emailController, 'Academic Email', Icons.school_outlined)],
-                            ),
-                            onSave: () {
-                              setState(() {}); 
-                              Navigator.pop(context);
-                              _showSnackBar("Email updated successfully");
-                            },
-                          ),
-                        ),
-                        const Divider(height: 1, indent: 60),
-                        _buildInfoTile(
-                          context, "Phone", _phoneController.text, Icons.phone_iphone_rounded, Colors.blue,
-                          onTap: () => _showEditDialog(
-                            title: "Phone",
-                            content: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [_buildPopupField(_phoneController, 'Phone Number', Icons.phone_android_outlined)],
-                            ),
-                            onSave: () {
-                              setState(() {}); 
-                              Navigator.pop(context);
-                              _showSnackBar("Phone number updated");
-                            },
-                          ),
+                          context, "Email", _emailController.text, Icons.alternate_email_rounded, Colors.grey,
+                          isReadOnly: true,
+                          onTap: () => _showSnackBar("Email is tied to your account."),
                         ),
                         const Divider(height: 1, indent: 60),
                         _buildInfoTile(
                           context, "Password", "••••••••••••", Icons.lock_outline_rounded, Colors.orange,
                           onTap: () => _showEditDialog(
                             title: "Password",
-                            // Using StatefulBuilder to allow toggle inside the dialog
                             content: StatefulBuilder(
                               builder: (context, setDialogState) {
                                 return Column(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    _buildPopupField(
-                                      _passwordController, 
-                                      'New Password', 
-                                      Icons.key_rounded, 
-                                      obscure: !_isPasswordVisible,
-                                      suffix: IconButton(
-                                        icon: Icon(_isPasswordVisible ? Icons.visibility : Icons.visibility_off, size: 20),
-                                        onPressed: () => setDialogState(() => _isPasswordVisible = !_isPasswordVisible),
-                                      ),
-                                    ),
+                                    _buildPopupField(_passwordController, 'New Password', Icons.key_rounded, obscure: !_isPasswordVisible, suffix: IconButton(icon: Icon(_isPasswordVisible ? Icons.visibility : Icons.visibility_off, size: 20), onPressed: () => setDialogState(() => _isPasswordVisible = !_isPasswordVisible))),
                                     const SizedBox(height: 12),
-                                    _buildPopupField(
-                                      _confirmPasswordController, 
-                                      'Confirm New Password', 
-                                      Icons.check_circle_outline, 
-                                      obscure: !_isPasswordVisible,
-                                    ),
+                                    _buildPopupField(_confirmPasswordController, 'Confirm Password', Icons.check_circle_outline, obscure: !_isPasswordVisible),
                                   ],
                                 );
                               }
                             ),
                             onSave: () {
-                              if (_passwordController.text.isNotEmpty && _passwordController.text == _confirmPasswordController.text) {
+                              if (_passwordController.text == _confirmPasswordController.text && _passwordController.text.isNotEmpty) {
                                 Navigator.pop(context);
                                 _passwordController.clear();
                                 _confirmPasswordController.clear();
-                                _showSnackBar("Password updated securely");
-                              } else {
-                                _showSnackBar("Passwords do not match!");
+                                _showSnackBar("Security credentials updated");
                               }
                             },
                           ),
                         ),
                       ],
+                    ),
+                  ),
+
+                  const SizedBox(height: 24),
+                  _sectionLabel("ABOUT THE DEVELOPERS"),
+                  _GlassCard(
+                    child: Padding(
+                      padding: const EdgeInsets.all(16.0),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Row(
+                            children: [
+                              Icon(Icons.school_rounded, color: Color(0xFF4F46E5), size: 20),
+                              SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  "Institute of Technology of Cambodia",
+                                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const Padding(
+                            padding: EdgeInsets.only(left: 30, top: 4),
+                            child: Text("Phnom Penh, Cambodia 🇰🇭", style: TextStyle(fontSize: 12, color: Colors.blueGrey)),
+                          ),
+                          const Divider(height: 32),
+                          _developerContact("Veth Kimsan", "+855 85211104"),
+                          const SizedBox(height: 12),
+                          _developerContact("Sum Somony", "+1 872 763 1305"),
+                          const SizedBox(height: 12),
+                          _developerContact("Yorn Sovanpanha", "+855 88 903 6047"),
+                        ],
+                      ),
                     ),
                   ),
 
@@ -217,26 +296,12 @@ class _ProfileState extends State<Profile> {
                       child: TextField(
                         controller: _notesController,
                         maxLines: 4,
-                        decoration: const InputDecoration(
-                          hintText: "Add your academic goals or reminders here...",
-                          border: InputBorder.none,
-                          hintStyle: TextStyle(fontSize: 14, color: Colors.grey),
-                        ),
+                        onChanged: (v) => _saveToDisk(),
+                        decoration: const InputDecoration(hintText: "Academic goals...", border: InputBorder.none, hintStyle: TextStyle(color: Colors.grey, fontSize: 14)),
                         style: TextStyle(fontSize: 14, color: isDark ? Colors.white70 : Colors.black87),
                       ),
                     ),
                   ),
-
-                  const SizedBox(height: 24),
-                  _sectionLabel("PREFERENCES"),
-                  _GlassCard(
-                    child: _buildSwitchTile(
-                      context, "Focus Mode", "High-contrast dark theme",
-                      isDark ? Icons.nights_stay_rounded : Icons.wb_sunny_rounded, Colors.amber,
-                      isDark, (v) => widget.onThemeChanged(v),
-                    ),
-                  ),
-
                   const SizedBox(height: 40),
                   _buildLogoutButton(),
                 ],
@@ -247,16 +312,30 @@ class _ProfileState extends State<Profile> {
       ),
     );
   }
+  // ... rest of your helper widgets (developerContact, buildLogoutButton, etc.) remain exactly the same as before
+  
+  Widget _developerContact(String name, String phone) {
+    return Row(
+      children: [
+        Container(
+          padding: const EdgeInsets.all(6),
+          decoration: BoxDecoration(color: const Color(0xFF4F46E5).withOpacity(0.1), shape: BoxShape.circle),
+          child: const Icon(Icons.person_outline_rounded, size: 16, color: Color(0xFF4F46E5)),
+        ),
+        const SizedBox(width: 12),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(name, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+            Text(phone, style: const TextStyle(fontSize: 11, color: Colors.grey)),
+          ],
+        )
+      ],
+    );
+  }
 
   void _showSnackBar(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-        backgroundColor: const Color(0xFF4F46E5),
-      ),
-    );
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message), behavior: SnackBarBehavior.floating, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10))));
   }
 
   Widget _buildLogoutButton() {
@@ -265,60 +344,45 @@ class _ProfileState extends State<Profile> {
       child: Container(
         width: double.infinity,
         padding: const EdgeInsets.symmetric(vertical: 16),
-        decoration: BoxDecoration(
-          border: Border.all(color: Colors.red.withOpacity(0.5)),
-          borderRadius: BorderRadius.circular(16),
-        ),
-        child: const Center(
-          child: Text("TERMINATE SESSION", style: TextStyle(color: Colors.red, fontWeight: FontWeight.w800, letterSpacing: 1.2)),
-        ),
+        decoration: BoxDecoration(border: Border.all(color: Colors.red.withOpacity(0.5)), borderRadius: BorderRadius.circular(16)),
+        child: const Center(child: Text("LOG OUT", style: TextStyle(color: Colors.red, fontWeight: FontWeight.w800, letterSpacing: 1.2))),
       ),
     );
   }
 
-  Widget _sectionLabel(String text) {
-    return Padding(
-      padding: const EdgeInsets.only(left: 12, bottom: 12),
-      child: Text(text, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w900, color: Colors.blueGrey, letterSpacing: 1.5)),
-    );
-  }
+  Widget _sectionLabel(String text) => Padding(padding: const EdgeInsets.only(left: 12, bottom: 12), child: Text(text, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w900, color: Colors.blueGrey, letterSpacing: 1.5)));
 
-  // UPDATED: Added suffix parameter for the eye icon
   Widget _buildPopupField(TextEditingController controller, String label, IconData icon, {bool obscure = false, Widget? suffix}) {
     return TextField(
       controller: controller,
       obscureText: obscure,
-      decoration: InputDecoration(
-        labelText: label,
-        prefixIcon: Icon(icon, color: const Color(0xFF4F46E5), size: 20),
-        suffixIcon: suffix,
-        filled: true,
-        fillColor: Colors.grey.withOpacity(0.05),
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
-      ),
+      decoration: InputDecoration(labelText: label, prefixIcon: Icon(icon, color: const Color(0xFF4F46E5), size: 20), suffixIcon: suffix, filled: true, fillColor: Colors.grey.withOpacity(0.05), border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none)),
     );
   }
 
-  Widget _buildSwitchTile(BuildContext context, String title, String sub, IconData icon, Color color, bool val, Function(bool) onChanged) {
+  Widget _buildInfoTile(BuildContext context, String title, String sub, IconData icon, Color color, {required VoidCallback onTap, bool isReadOnly = false}) {
     return ListTile(
-      leading: _IconBox(icon: icon, color: color),
+      leading: _IconBox(icon: icon, color: isReadOnly ? Colors.grey : color),
       title: Text(title, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
       subtitle: Text(sub, style: const TextStyle(fontSize: 12, color: Colors.grey)),
-      trailing: Switch.adaptive(value: val, activeColor: const Color(0xFF4F46E5), onChanged: onChanged),
-    );
-  }
-
-  Widget _buildInfoTile(BuildContext context, String title, String sub, IconData icon, Color color, {required VoidCallback onTap}) {
-    return ListTile(
-      leading: _IconBox(icon: icon, color: color),
-      title: Text(title, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
-      subtitle: Text(sub, style: const TextStyle(fontSize: 12, color: Colors.grey)),
-      trailing: const Icon(Icons.chevron_right_rounded, color: Colors.grey, size: 20),
+      trailing: isReadOnly ? const Icon(Icons.lock_outline_rounded, size: 18, color: Colors.grey) : const Icon(Icons.chevron_right_rounded, color: Colors.grey, size: 20),
       onTap: onTap,
     );
   }
+
+  @override
+  void dispose() {
+    _nicknameController.dispose();
+    _emailController.dispose();
+    _phoneController.dispose();
+    _notesController.dispose();
+    _passwordController.dispose();
+    _confirmPasswordController.dispose();
+    super.dispose();
+  }
 }
 
+// ... include the _AcademicHeader, _GlassCard, and _IconBox classes from the previous version below here
 class _AcademicHeader extends StatelessWidget {
   final String nickname;
   final String? imageUrl;
@@ -327,42 +391,25 @@ class _AcademicHeader extends StatelessWidget {
   final VoidCallback onCameraTap;
   final VoidCallback onEditNickname;
 
-  const _AcademicHeader({
-    required this.nickname, 
-    this.imageUrl, 
-    this.pickedImage, 
-    this.webImage, 
-    required this.onCameraTap,
-    required this.onEditNickname,
-  });
+  const _AcademicHeader({required this.nickname, this.imageUrl, this.pickedImage, this.webImage, required this.onCameraTap, required this.onEditNickname});
 
   ImageProvider? _getProfileImage() {
     if (kIsWeb && webImage != null) return NetworkImage(webImage!.path);
     if (pickedImage != null) return FileImage(pickedImage!);
-    if (imageUrl != null) return NetworkImage(imageUrl!);
+    if (imageUrl != null && imageUrl!.isNotEmpty) return NetworkImage(imageUrl!);
     return null;
   }
 
   @override
   Widget build(BuildContext context) {
     return SliverAppBar(
-      expandedHeight: 200,
+      expandedHeight: 220,
       pinned: true,
-      actions: [
-        IconButton(
-          icon: const Icon(Icons.edit_note_rounded, color: Colors.white),
-          onPressed: onEditNickname,
-        )
-      ],
+      elevation: 0,
       backgroundColor: const Color(0xFF4F46E5),
       flexibleSpace: FlexibleSpaceBar(
         background: Container(
-          decoration: const BoxDecoration(
-            gradient: LinearGradient(
-              colors: [Color(0xFF1E1B4B), Color(0xFF4F46E5)],
-              begin: Alignment.topCenter, end: Alignment.bottomCenter,
-            ),
-          ),
+          decoration: const BoxDecoration(gradient: LinearGradient(colors: [Color(0xFF1E1B4B), Color(0xFF4F46E5)], begin: Alignment.topCenter, end: Alignment.bottomCenter)),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
@@ -370,38 +417,30 @@ class _AcademicHeader extends StatelessWidget {
               Stack(
                 alignment: Alignment.bottomRight,
                 children: [
-                  CircleAvatar(
-                    radius: 45,
-                    backgroundColor: Colors.white,
-                    backgroundImage: _getProfileImage(),
-                    child: _getProfileImage() == null
-                        ? Text(nickname.isNotEmpty ? nickname[0].toUpperCase() : "?", 
-                            style: const TextStyle(fontSize: 28, fontWeight: FontWeight.bold, color: Color(0xFF4F46E5)))
-                        : null,
+                  Container(
+                    decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 3)),
+                    child: CircleAvatar(
+                      radius: 50,
+                      backgroundColor: Colors.white24,
+                      backgroundImage: _getProfileImage(),
+                      child: _getProfileImage() == null
+                          ? Text(nickname.isNotEmpty ? nickname[0].toUpperCase() : "?", style: const TextStyle(fontSize: 32, fontWeight: FontWeight.bold, color: Colors.white))
+                          : null,
+                    ),
                   ),
                   GestureDetector(
                     onTap: onCameraTap,
                     child: Container(
-                      padding: const EdgeInsets.all(6),
+                      padding: const EdgeInsets.all(8),
                       decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
-                      child: const Icon(Icons.camera_enhance, size: 14, color: Color(0xFF4F46E5)),
+                      child: const Icon(Icons.camera_alt_rounded, size: 16, color: Color(0xFF4F46E5)),
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: 12),
-              GestureDetector(
-                onTap: onEditNickname,
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Text(nickname, style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w800)),
-                    const SizedBox(width: 5),
-                    const Icon(Icons.edit, color: Colors.white70, size: 14),
-                  ],
-                ),
-              ),
-              const Text('Academic Profile', style: TextStyle(color: Colors.white70, fontSize: 12)),
+              const SizedBox(height: 15),
+              Text(nickname, style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w900)),
+              const Text('Academic Identity', style: TextStyle(color: Colors.white70, fontSize: 13, letterSpacing: 1)),
             ],
           ),
         ),
@@ -413,19 +452,10 @@ class _AcademicHeader extends StatelessWidget {
 class _GlassCard extends StatelessWidget {
   final Widget child;
   const _GlassCard({required this.child});
-
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    return Container(
-      width: double.infinity,
-      decoration: BoxDecoration(
-        color: isDark ? Colors.white.withOpacity(0.05) : Colors.white,
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: isDark ? Colors.white10 : Colors.black.withOpacity(0.05)),
-      ),
-      child: child,
-    );
+    return Container(decoration: BoxDecoration(color: isDark ? Colors.white.withOpacity(0.05) : Colors.white, borderRadius: BorderRadius.circular(24), border: Border.all(color: isDark ? Colors.white10 : Colors.black.withOpacity(0.05))), child: child);
   }
 }
 
@@ -433,13 +463,8 @@ class _IconBox extends StatelessWidget {
   final IconData icon;
   final Color color;
   const _IconBox({required this.icon, required this.color});
-
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(8),
-      decoration: BoxDecoration(color: color.withOpacity(0.1), borderRadius: BorderRadius.circular(10)),
-      child: Icon(icon, color: color, size: 20),
-    );
+    return Container(padding: const EdgeInsets.all(8), decoration: BoxDecoration(color: color.withOpacity(0.1), borderRadius: BorderRadius.circular(10)), child: Icon(icon, color: color, size: 20));
   }
 }
